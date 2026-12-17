@@ -87,23 +87,23 @@ class ForegroundService {
   }
 
   /// Updates the notification.
-  /// Throttled to [_updateInterval]; calls before the service is running are dropped.
+  /// Throttled to [_updateInterval] unless [force] is true; calls before the service is running are dropped.
   ///
   /// The [title] can change while the service runs, because what the service is keeping alive
   /// may change without it ever stopping.
-  static void updateNotification({required String title, required String text}) {
+  static void updateNotification({required String title, required String text, bool force = false}) {
     if (!_isSupported) {
       return;
     }
 
     final now = DateTime.now();
     final lastUpdate = _lastUpdate;
-    if (lastUpdate != null && now.difference(lastUpdate) < _updateInterval) {
+    if (!force && lastUpdate != null && now.difference(lastUpdate) < _updateInterval) {
       return;
     }
     _lastUpdate = now;
 
-    if (title == _lastTitle && text == _lastText) {
+    if (!force && title == _lastTitle && text == _lastText) {
       return;
     }
     _lastTitle = title;

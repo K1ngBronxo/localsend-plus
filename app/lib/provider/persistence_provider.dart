@@ -34,7 +34,7 @@ final _logger = Logger('PersistenceService');
 
 String get _windowsFile {
   final appData = Platform.environment['APPDATA'];
-  return '$appData\\LocalSend\\settings.json';
+  return '$appData\\LocalSendPlus\\settings.json';
 }
 
 String get _windowsLegacyFile {
@@ -85,6 +85,7 @@ const _quickSave = 'ls_quick_save'; // a QuickSaveMode; was a bool until storage
 const _receivePin = 'ls_receive_pin';
 const _autoFinish = 'ls_auto_finish';
 const _minimizeToTray = 'ls_minimize_to_tray';
+const _backgroundReceiver = 'ls_background_receiver';
 const _https = 'ls_https';
 const _sendMode = 'ls_send_mode';
 const _enableAnimations = 'ls_enable_animations';
@@ -478,7 +479,7 @@ class PersistenceService {
   }
 
   bool isAutoFinish() {
-    return _prefs.getBool(_autoFinish) ?? false;
+    return _prefs.getBool(_autoFinish) ?? true;
   }
 
   Future<void> setAutoFinish(bool autoFinish) async {
@@ -486,11 +487,19 @@ class PersistenceService {
   }
 
   bool isMinimizeToTray() {
-    return _prefs.getBool(_minimizeToTray) ?? false;
+    return _prefs.getBool(_minimizeToTray) ?? true;
   }
 
   Future<void> setMinimizeToTray(bool minimizeToTray) async {
     await _prefs.setBool(_minimizeToTray, minimizeToTray);
+  }
+
+  bool isBackgroundReceiver() {
+    return _prefs.getBool(_backgroundReceiver) ?? true;
+  }
+
+  Future<void> setBackgroundReceiver(bool backgroundReceiver) async {
+    await _prefs.setBool(_backgroundReceiver, backgroundReceiver);
   }
 
   bool isHttps() {

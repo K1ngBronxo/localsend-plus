@@ -14,12 +14,43 @@ class TransferNotification {
 
   static final _transfers = <String, _Transfer>{};
   static NotificationStrings? _strings;
+  static bool _keepAlive = false;
+  static String _idleTitle = 'LocalSend+';
+  static String _idleText = 'Running in background · Ready to receive';
 
   /// Injects the translated strings. Must be called before the first transfer starts.
   /// The locale is pinned on app start, so one call is enough.
   static void init(NotificationStrings strings) {
     _strings = strings;
   }
+
+  /// Keeps the Android foreground service alive even when no transfer is running,
+  /// so the local HTTP server and multicast discovery stay reachable in the background.
+  static void setKeepAlive(bool enabled, {String? title, String? text}) {
+    _keepAlive = enabled;
+    if (title != null) {
+      _idleTitle = title;
+    }
+    if (text != null) {
+      _idleText = text;
+    }
+
+    if (enabled) {
+      if (!ForegroundService.isRunning) {
+        ForegroundService.start(
+          channelName: _strings?.titleReceiving ?? _idleTitle,
+          title: _transfers.isEmpty ? _idleTitle : _title(),
+          text: _transfers.isEmpty ? _idleText : _text(),
+        );
+      } else if (_transfers.isEmpty) {
+        ForegroundService.updateNotification(title: _idleTitle, text: _idleText, force: true);
+      }
+    } else if (_transfers.isEmpty) {
+      ForegroundService.stop();
+    }
+  }
+
+  static bool get isKeepAlive => _keepAlive;
 
   /// Whether [update] would reach the notification, so that callers can skip summing up the
   /// progress of every file for an update that gets throttled away.
@@ -38,15 +69,16 @@ class TransferNotification {
       return;
     }
 
-    final isFirst = _transfers.isEmpty;
     _transfers[sessionId] = _Transfer(receiving: receiving);
 
-    if (isFirst) {
+    if (!ForegroundService.isRunning) {
       ForegroundService.start(
         channelName: _requiredStrings.titleReceiving,
         title: _title(),
         text: _text(),
       );
+    } else {
+      ForegroundService.updateNotification(title: _title(), text: _text(), force: true);
     }
   }
 
@@ -71,16 +103,21 @@ class TransferNotification {
     ForegroundService.updateNotification(title: _title(), text: _text());
   }
 
-  /// Unregisters a transfer, stopping the service once the last one is gone.
+  /// Unregisters a transfer, stopping the service once the last one is gone
+  /// (or reverting to the standby notification when keep-alive is enabled).
   static void stop(String sessionId) {
     if (_transfers.remove(sessionId) == null) {
       return;
     }
 
     if (_transfers.isEmpty) {
-      ForegroundService.stop();
+      if (_keepAlive) {
+        ForegroundService.updateNotification(title: _idleTitle, text: _idleText, force: true);
+      } else {
+        ForegroundService.stop();
+      }
     } else {
-      ForegroundService.updateNotification(title: _title(), text: _text());
+      ForegroundService.updateNotification(title: _title(), text: _text(), force: true);
     }
   }
 

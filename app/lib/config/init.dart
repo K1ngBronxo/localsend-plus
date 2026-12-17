@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,7 @@ import 'package:localsend_app/pages/whats_new_page.dart';
 import 'package:localsend_app/provider/animation_provider.dart';
 import 'package:localsend_app/provider/app_arguments_provider.dart';
 import 'package:localsend_app/provider/device_info_provider.dart';
+import 'package:localsend_app/provider/local_ip_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/network/webrtc/signaling_provider.dart';
@@ -53,6 +55,7 @@ import 'package:localsend_isolates/util/show_instance.dart';
 import 'package:localsend_isolates/util/transfer_notification.dart';
 import 'package:logging/logging.dart';
 import 'package:marionette_flutter/marionette_flutter.dart';
+import 'package:open_file/open_file.dart';
 import 'package:refena_flutter/addons.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:routerino/routerino.dart';
@@ -202,6 +205,7 @@ Future<RefenaContainer> preInit(List<String> args) async {
 }
 
 StreamSubscription? _sharedMediaSubscription;
+StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
 /// Will be called when home page has been initialized
 Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
@@ -235,6 +239,45 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
     if (context.mounted) {
       context.showSnackBar(e.toString());
     }
+  }
+
+  if (checkPlatform([TargetPlatform.android])) {
+    setAndroidNotificationActionHandler((payload) async {
+      final action = payload['action'] as String?;
+      if (action == 'accept') {
+        final sessionId = payload['sessionId'] as String?;
+        if (sessionId != null) {
+          await ref.notifier(serverProvider).acceptAllFilesForSession(sessionId);
+        }
+      } else if (action == 'decline') {
+        final sessionId = payload['sessionId'] as String?;
+        if (sessionId != null) {
+          ref.notifier(serverProvider).declineFileRequestForSession(sessionId);
+        }
+      } else if (action == 'open_file') {
+        final filePath = payload['filePath'] as String?;
+        if (filePath != null && filePath.isNotEmpty) {
+          await OpenFile.open(filePath);
+        }
+      }
+    });
+
+    if (ref.read(settingsProvider).backgroundReceiver) {
+      TransferNotification.setKeepAlive(
+        true,
+        title: 'LocalSend+',
+        text: 'Running in background · Ready to receive',
+      );
+    }
+
+    _connectivitySubscription?.cancel(); // ignore: unawaited_futures
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen((results) {
+      if (results.any((r) => r != ConnectivityResult.none)) {
+        ref.redux(localIpProvider).dispatch(InitLocalIpAction());
+        // ignore: discarded_futures
+        ref.notifier(serverProvider).ensureRunning();
+      }
+    });
   }
 
   try {

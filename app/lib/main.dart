@@ -10,6 +10,7 @@ import 'package:localsend_app/provider/local_ip_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/tv_provider.dart';
+import 'package:localsend_app/util/native/background_notification_helper.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/ui/dynamic_colors.dart';
 import 'package:localsend_app/widget/tv_text_field_shortcuts.dart';
@@ -19,6 +20,7 @@ import 'package:localsend_app/widget/watcher/tray_watcher.dart';
 import 'package:localsend_app/widget/watcher/window_brightness_watcher.dart';
 import 'package:localsend_app/widget/watcher/window_watcher.dart';
 import 'package:localsend_isolates/isolate.dart';
+import 'package:localsend_isolates/util/transfer_notification.dart';
 import 'package:refena_flutter/addons.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:routerino/routerino.dart';
@@ -65,23 +67,36 @@ class LocalSendApp extends StatelessWidget {
           onChangedState: (AppLifecycleState state) {
             switch (state) {
               case AppLifecycleState.resumed:
+                isAppInForeground = true;
                 ref.redux(localIpProvider).dispatch(InitLocalIpAction());
                 if (checkPlatform([TargetPlatform.iOS, TargetPlatform.android])) {
                   // The OS may have invalidated the sockets of the suspended app without any error ever reaching the accept loop.
                   // ignore: discarded_futures
                   ref.notifier(serverProvider).ensureRunning();
                 }
+                if (checkPlatform([TargetPlatform.android])) {
+                  final bgEnabled = ref.read(settingsProvider).backgroundReceiver;
+                  TransferNotification.setKeepAlive(
+                    bgEnabled,
+                    title: 'LocalSend+',
+                    text: 'Running in background · Ready to receive',
+                  );
+                }
                 if (checkPlatform([TargetPlatform.iOS])) {
                   // The multicast sockets die the same silent way but cannot be probed, so always rebind them.
                   ref.redux(parentIsolateProvider).dispatch(IsolateDiscoveryRestartAction());
                 }
                 break;
+              case AppLifecycleState.inactive:
+              case AppLifecycleState.paused:
+              case AppLifecycleState.hidden:
+                isAppInForeground = false;
+                break;
               case AppLifecycleState.detached:
+                isAppInForeground = false;
                 // The main isolate is only exited when all child isolates are exited.
                 // https://github.com/localsend/localsend/issues/1568
                 ref.redux(parentIsolateProvider).dispatch(IsolateDisposeAction());
-                break;
-              default:
                 break;
             }
           },

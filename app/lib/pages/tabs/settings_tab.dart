@@ -15,6 +15,7 @@ import 'package:localsend_app/provider/version_provider.dart';
 import 'package:localsend_app/util/alias_generator.dart';
 import 'package:localsend_app/util/device_type_ext.dart';
 import 'package:localsend_app/util/i18n.dart';
+import 'package:localsend_app/util/native/channel/android_channel.dart';
 import 'package:localsend_app/util/native/device_info_helper.dart';
 import 'package:localsend_app/util/native/macos_channel.dart';
 import 'package:localsend_app/util/native/pick_directory_path.dart';
@@ -89,6 +90,23 @@ class SettingsTab extends StatelessWidget {
                   buttonLabel: vm.settings.locale?.getLocaleName() ?? t.settingsTab.general.languageOptions.system,
                   onTap: () => vm.onTapLanguage(context),
                 ),
+                if (checkPlatform([TargetPlatform.android])) ...[
+                  _BooleanEntry(
+                    label: 'Run in background',
+                    description: 'Keep LocalSend+ active in the background so you can receive files and messages anytime without opening the app.',
+                    value: vm.settings.backgroundReceiver,
+                    onChanged: (b) async {
+                      await ref.notifier(settingsProvider).setBackgroundReceiver(b);
+                    },
+                  ),
+                  _ButtonEntry(
+                    label: 'Battery optimization',
+                    buttonLabel: 'Allow background',
+                    onTap: () async {
+                      await requestIgnoreBatteryOptimizationsAndroid();
+                    },
+                  ),
+                ],
                 if (checkPlatformIsDesktop()) ...[
                   _BooleanEntry(
                     label: t.settingsTab.general.alwaysOnTop,

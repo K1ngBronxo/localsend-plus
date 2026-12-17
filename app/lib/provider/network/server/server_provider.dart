@@ -254,8 +254,16 @@ class ServerService extends Notifier<ServerState?> {
     await _receiveController.acceptFileRequest(fileNameMap);
   }
 
+  Future<void> acceptAllFilesForSession(String sessionId) async {
+    await _receiveController.acceptAllFilesForSession(sessionId);
+  }
+
   void declineFileRequest() {
     _receiveController.declineFileRequest();
+  }
+
+  void declineFileRequestForSession(String sessionId) {
+    _receiveController.declineFileRequestForSession(sessionId);
   }
 
   /// Updates the destination directory for the current session.

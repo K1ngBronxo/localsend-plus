@@ -33,6 +33,11 @@ subprojects {
         if (project.name == "jni") {
             project.android {
                 defaultConfig {
+                    if (project.hasProperty("target-platform") && project.property("target-platform") == "android-arm64") {
+                        ndk {
+                            abiFilters "arm64-v8a"
+                        }
+                    }
                     externalNativeBuild {
                         cmake {
                             arguments "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=none"

@@ -21,6 +21,7 @@ import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/security_provider.dart';
 import 'package:localsend_app/provider/selection/selected_receiving_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/native/background_notification_helper.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/native/tray_helper.dart';
@@ -38,7 +39,6 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:routerino/routerino.dart';
 import 'package:uuid/uuid.dart';
-import 'package:window_manager/window_manager.dart';
 
 final _logger = Logger('ReceiveController');
 
@@ -139,16 +139,20 @@ class ReceiveController {
       quickSave = true;
     }
 
+    final inBackground = await isAppInBackground();
+
     if (quickSave) {
-      // Push before accepting: the permission request in [acceptFileRequest] may block for a while.
-      // ignore: use_build_context_synchronously, unawaited_futures
-      Routerino.context.pushImmediately(
-        () => ProgressPage(
-          showAppBar: false,
-          closeSessionOnClose: true,
-          sessionId: sessionId,
-        ),
-      );
+      if (!inBackground) {
+        // Push before accepting: the permission request in [acceptFileRequest] may block for a while.
+        // ignore: use_build_context_synchronously, unawaited_futures
+        Routerino.context.pushImmediately(
+          () => ProgressPage(
+            showAppBar: false,
+            closeSessionOnClose: true,
+            sessionId: sessionId,
+          ),
+        );
+      }
 
       // accept all files
       await acceptFileRequest({
@@ -157,13 +161,10 @@ class ReceiveController {
       return;
     }
 
-    if (checkPlatformHasTray() && (await windowManager.isMinimized() || !(await windowManager.isVisible()) || !(await windowManager.isFocused()))) {
-      await showFromTray();
-    }
-
     final message = server.getState().session?.message;
     if (message != null) {
       // Message already received
+      final senderAlias = server.getState().session!.senderAlias;
       await server.ref
           .redux(receiveHistoryProvider)
           .dispatchAsync(
@@ -175,10 +176,30 @@ class ReceiveController {
               savedToGallery: false,
               isMessage: true,
               fileSize: utf8.encode(message).length,
-              senderAlias: server.getState().session!.senderAlias,
+              senderAlias: senderAlias,
               timestamp: DateTime.now().toUtc(),
             ),
           );
+
+      if (inBackground) {
+        await notifyIncomingMessage(senderAlias: senderAlias, message: message);
+        // Acknowledge immediately so the sender doesn't hang while the user reads/copies from the notification.
+        await acceptFileRequest({});
+        return;
+      }
+    }
+
+    if (inBackground) {
+      final senderAlias = server.getState().session!.senderAlias;
+      await notifyIncomingRequest(
+        sessionId: sessionId,
+        senderAlias: senderAlias,
+        files: files.values.toList(),
+      );
+    }
+
+    if (checkPlatformHasTray() && inBackground) {
+      await showFromTray();
     }
 
     final receiveProvider = ViewProvider((ref) {
@@ -422,7 +443,22 @@ class ReceiveController {
           quickSave = true;
         }
       }
-      if (quickSave) {
+      final inBackground = await isAppInBackground();
+      if (inBackground && !hasError) {
+        final receivedFiles = session.files.values.where((f) => f.desiredName != null && f.errorMessage == null).toList();
+        final firstFile = receivedFiles.firstOrNull;
+        await notifyTransferComplete(
+          senderAlias: session.senderAlias,
+          fileCount: receivedFiles.length,
+          firstFileName: firstFile?.desiredName,
+          filePath: firstFile?.path ?? filePath,
+          savedToGallery: firstFile?.savedToGallery ?? event.savedToGallery,
+        );
+        Future.delayed(Duration.zero, () {
+          closeSession();
+          _logger.info('Closed background receive session');
+        });
+      } else if (quickSave) {
         // close the session **after** the response has been sent
         Future.delayed(Duration.zero, () {
           closeSession();
@@ -525,6 +561,8 @@ class ReceiveController {
       return;
     }
 
+    unawaited(cancelIncomingRequestNotification());
+
     if (fileNameMap.isEmpty) {
       // nothing selected, the Rust server responds with 204 and creates no session
       // This usually happens for message transfers
@@ -611,12 +649,34 @@ class ReceiveController {
     );
   }
 
+  /// Accepts all files in the waiting session matching [sessionId] (triggered from a notification action).
+  Future<void> acceptAllFilesForSession(String sessionId) async {
+    final session = server.getStateOrNull()?.session;
+    if (session == null || session.sessionId != sessionId || session.status != SessionStatus.waiting) {
+      return;
+    }
+
+    await acceptFileRequest({
+      for (final f in session.files.values) f.file.id: f.file.fileName,
+    });
+  }
+
+  /// Declines the waiting session matching [sessionId] (triggered from a notification action).
+  void declineFileRequestForSession(String sessionId) {
+    final session = server.getStateOrNull()?.session;
+    if (session == null || session.sessionId != sessionId || session.status != SessionStatus.waiting) {
+      return;
+    }
+    declineFileRequest();
+  }
+
   void declineFileRequest() {
     final session = server.getStateOrNull()?.session;
     if (session == null || session.status != SessionStatus.waiting) {
       return;
     }
 
+    unawaited(cancelIncomingRequestNotification());
     server.ref.redux(parentIsolateProvider).dispatch(IsolateHttpServerPrepareUploadDecisionAction(config: null));
     closeSession();
   }
@@ -682,6 +742,7 @@ class ReceiveController {
       return;
     }
 
+    unawaited(cancelIncomingRequestNotification());
     TransferNotification.stop(sessionId);
 
     server.setState(
@@ -699,6 +760,7 @@ void _cancelBySender(ServerUtils server) {
     return;
   }
 
+  unawaited(cancelIncomingRequestNotification());
   TransferNotification.stop(receiveSession.sessionId);
 
   if (receiveSession.status == SessionStatus.waiting) {

@@ -10,6 +10,7 @@ import 'package:localsend_app/provider/window_dimensions_provider.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_isolates/isolate.dart';
 import 'package:localsend_isolates/model/device.dart';
+import 'package:localsend_isolates/util/transfer_notification.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -66,6 +67,7 @@ class SettingsService extends PureNotifier<SettingsState> {
     receivePin: _persistence.getReceivePin(),
     autoFinish: _persistence.isAutoFinish(),
     minimizeToTray: _persistence.isMinimizeToTray(),
+    backgroundReceiver: _persistence.isBackgroundReceiver(),
     https: _persistence.isHttps(),
     sendMode: _persistence.getSendMode(),
     saveWindowPlacement: _persistence.getSaveWindowPlacement(),
@@ -228,6 +230,20 @@ class SettingsService extends PureNotifier<SettingsState> {
     state = state.copyWith(
       minimizeToTray: minimizeToTray,
     );
+  }
+
+  Future<void> setBackgroundReceiver(bool backgroundReceiver) async {
+    await _persistence.setBackgroundReceiver(backgroundReceiver);
+    state = state.copyWith(
+      backgroundReceiver: backgroundReceiver,
+    );
+    if (checkPlatform([TargetPlatform.android])) {
+      TransferNotification.setKeepAlive(
+        backgroundReceiver,
+        title: 'LocalSend+',
+        text: 'Running in background · Ready to receive',
+      );
+    }
   }
 
   Future<void> setHttps(bool https) async {

@@ -110,6 +110,11 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     'minimizeToTray',
     _$minimizeToTray,
   );
+  static bool _$backgroundReceiver(SettingsState v) => v.backgroundReceiver;
+  static const Field<SettingsState, bool> _f$backgroundReceiver = Field(
+    'backgroundReceiver',
+    _$backgroundReceiver,
+  );
   static bool _$https(SettingsState v) => v.https;
   static const Field<SettingsState, bool> _f$https = Field('https', _$https);
   static SendMode _$sendMode(SettingsState v) => v.sendMode;
@@ -195,6 +200,7 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
     #receivePin: _f$receivePin,
     #autoFinish: _f$autoFinish,
     #minimizeToTray: _f$minimizeToTray,
+    #backgroundReceiver: _f$backgroundReceiver,
     #https: _f$https,
     #sendMode: _f$sendMode,
     #saveWindowPlacement: _f$saveWindowPlacement,
@@ -230,6 +236,7 @@ class SettingsStateMapper extends ClassMapperBase<SettingsState> {
       receivePin: data.dec(_f$receivePin),
       autoFinish: data.dec(_f$autoFinish),
       minimizeToTray: data.dec(_f$minimizeToTray),
+      backgroundReceiver: data.dec(_f$backgroundReceiver),
       https: data.dec(_f$https),
       sendMode: data.dec(_f$sendMode),
       saveWindowPlacement: data.dec(_f$saveWindowPlacement),
@@ -331,6 +338,7 @@ abstract class SettingsStateCopyWith<$R, $In extends SettingsState, $Out>
     String? receivePin,
     bool? autoFinish,
     bool? minimizeToTray,
+    bool? backgroundReceiver,
     bool? https,
     SendMode? sendMode,
     bool? saveWindowPlacement,
@@ -394,6 +402,7 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     Object? receivePin = $none,
     bool? autoFinish,
     bool? minimizeToTray,
+    bool? backgroundReceiver,
     bool? https,
     SendMode? sendMode,
     bool? saveWindowPlacement,
@@ -428,6 +437,7 @@ class _SettingsStateCopyWithImpl<$R, $Out>
       if (receivePin != $none) #receivePin: receivePin,
       if (autoFinish != null) #autoFinish: autoFinish,
       if (minimizeToTray != null) #minimizeToTray: minimizeToTray,
+      if (backgroundReceiver != null) #backgroundReceiver: backgroundReceiver,
       if (https != null) #https: https,
       if (sendMode != null) #sendMode: sendMode,
       if (saveWindowPlacement != null)
@@ -469,6 +479,10 @@ class _SettingsStateCopyWithImpl<$R, $Out>
     receivePin: data.get(#receivePin, or: $value.receivePin),
     autoFinish: data.get(#autoFinish, or: $value.autoFinish),
     minimizeToTray: data.get(#minimizeToTray, or: $value.minimizeToTray),
+    backgroundReceiver: data.get(
+      #backgroundReceiver,
+      or: $value.backgroundReceiver,
+    ),
     https: data.get(#https, or: $value.https),
     sendMode: data.get(#sendMode, or: $value.sendMode),
     saveWindowPlacement: data.get(

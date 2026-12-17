@@ -11,6 +11,9 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.webkit.MimeTypeMap
@@ -67,6 +70,16 @@ class MainActivity : FlutterActivity() {
     // Overriding the static methods we need from the Java class, as described
     // in the documentation of `FlutterActivity.NewEngineIntentBuilder`
     companion object {
+        @Volatile
+        private var activeChannel: MethodChannel? = null
+
+        fun dispatchNotificationAction(payload: Map<String, Any?>) {
+            val channel = activeChannel ?: return
+            Handler(Looper.getMainLooper()).post {
+                channel.invokeMethod("onNotificationAction", payload)
+            }
+        }
+
         fun withNewEngine(): NewEngineIntentBuilder {
             return NewEngineIntentBuilder(MainActivity::class.java)
         }
@@ -78,10 +91,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(
+        val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL
-        ).setMethodCallHandler { call, result ->
+        )
+        activeChannel = channel
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "pickDirectory" -> {
                     pendingResult = result
@@ -137,6 +152,67 @@ class MainActivity : FlutterActivity() {
                     } else {
                         pendingPermissionResult = result
                         requestPermissions(arrayOf(PERMISSION_ACCESS_LOCAL_NETWORK), REQUEST_CODE_LOCAL_NETWORK)
+                    }
+                }
+
+                "showIncomingRequestNotification" -> {
+                    val sessionId = call.argument<String>("sessionId") ?: ""
+                    val senderAlias = call.argument<String>("senderAlias") ?: ""
+                    val summary = call.argument<String>("summary") ?: ""
+                    TransferNotificationHelper.showIncomingRequestNotification(
+                        applicationContext,
+                        sessionId = sessionId,
+                        senderAlias = senderAlias,
+                        summary = summary,
+                    )
+                    result.success(null)
+                }
+
+                "cancelIncomingRequestNotification" -> {
+                    TransferNotificationHelper.cancelIncomingRequestNotification(applicationContext)
+                    result.success(null)
+                }
+
+                "showMessageNotification" -> {
+                    val senderAlias = call.argument<String>("senderAlias") ?: ""
+                    val message = call.argument<String>("message") ?: ""
+                    TransferNotificationHelper.showMessageNotification(
+                        applicationContext,
+                        senderAlias = senderAlias,
+                        message = message,
+                    )
+                    result.success(null)
+                }
+
+                "showTransferCompleteNotification" -> {
+                    val title = call.argument<String>("title") ?: ""
+                    val body = call.argument<String>("body") ?: ""
+                    val filePath = call.argument<String>("filePath")
+                    val savedToGallery = call.argument<Boolean>("savedToGallery") ?: false
+                    TransferNotificationHelper.showTransferCompleteNotification(
+                        applicationContext,
+                        title = title,
+                        body = body,
+                        filePath = filePath,
+                        savedToGallery = savedToGallery,
+                    )
+                    result.success(null)
+                }
+
+                "isIgnoringBatteryOptimizations" -> {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    result.success(pm.isIgnoringBatteryOptimizations(packageName))
+                }
+
+                "requestIgnoreBatteryOptimizations" -> {
+                    try {
+                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
                     }
                 }
 

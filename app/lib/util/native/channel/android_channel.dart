@@ -88,6 +88,89 @@ Future<void> openGallery() async {
   await _methodChannel.invokeMethod('openGallery');
 }
 
+/// Registers a handler for notification button actions (Accept / Decline / Open) from Android.
+void setAndroidNotificationActionHandler(Future<void> Function(Map<String, dynamic> payload) handler) {
+  _methodChannel.setMethodCallHandler((call) async {
+    if (call.method == 'onNotificationAction' && call.arguments is Map) {
+      await handler((call.arguments as Map).cast<String, dynamic>());
+    }
+  });
+}
+
+Future<void> showIncomingRequestNotificationAndroid({
+  required String sessionId,
+  required String senderAlias,
+  required String summary,
+}) async {
+  try {
+    await _methodChannel.invokeMethod('showIncomingRequestNotification', {
+      'sessionId': sessionId,
+      'senderAlias': senderAlias,
+      'summary': summary,
+    });
+  } catch (e) {
+    _logger.warning('Could not show incoming request notification', e);
+  }
+}
+
+Future<void> cancelIncomingRequestNotificationAndroid() async {
+  try {
+    await _methodChannel.invokeMethod('cancelIncomingRequestNotification');
+  } catch (e) {
+    _logger.warning('Could not cancel incoming request notification', e);
+  }
+}
+
+Future<void> showMessageNotificationAndroid({
+  required String senderAlias,
+  required String message,
+}) async {
+  try {
+    await _methodChannel.invokeMethod('showMessageNotification', {
+      'senderAlias': senderAlias,
+      'message': message,
+    });
+  } catch (e) {
+    _logger.warning('Could not show message notification', e);
+  }
+}
+
+Future<void> showTransferCompleteNotificationAndroid({
+  required String title,
+  required String body,
+  required String? filePath,
+  required bool savedToGallery,
+}) async {
+  try {
+    await _methodChannel.invokeMethod('showTransferCompleteNotification', {
+      'title': title,
+      'body': body,
+      'filePath': filePath,
+      'savedToGallery': savedToGallery,
+    });
+  } catch (e) {
+    _logger.warning('Could not show transfer complete notification', e);
+  }
+}
+
+Future<bool> isIgnoringBatteryOptimizationsAndroid() async {
+  try {
+    return await _methodChannel.invokeMethod<bool>('isIgnoringBatteryOptimizations') ?? false;
+  } catch (e) {
+    _logger.warning('Could not check battery optimization status', e);
+    return false;
+  }
+}
+
+Future<bool> requestIgnoreBatteryOptimizationsAndroid() async {
+  try {
+    return await _methodChannel.invokeMethod<bool>('requestIgnoreBatteryOptimizations') ?? false;
+  } catch (e) {
+    _logger.warning('Could not request battery optimization exemption', e);
+    return false;
+  }
+}
+
 @MappableClass()
 class PickDirectoryResult with PickDirectoryResultMappable {
   final String directoryUri;
