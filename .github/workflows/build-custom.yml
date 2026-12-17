@@ -1,60 +1,63 @@
-name: Build LocalSend+ (Android & Windows)
+name: Build LocalSend+ (Windows)
 
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
 
-jobs:
-  build-android:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.41.9'
-          cache: true
-      - name: Install dependencies & codegen
-        working-directory: app
-        run: |
-          flutter pub get
-          dart run build_runner build --delete-conflicting-outputs
-      - name: Build Android APK
-        working-directory: app
-        run: flutter build apk --release --split-per-abi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LocalSendPlus-Android-APKs
-          path: app/build/app/outputs/flutter-apk/*.apk
+permissions:
+  contents: write
 
+jobs:
   build-windows:
     runs-on: windows-latest
     steps:
+      - name: Fix long file paths
+        run: git config --system core.longpaths true
+
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.41.9'
           cache: true
-      - name: Install dependencies & codegen
-        working-directory: app
+
+      # Required by app/windows/CMakeLists.txt during CMake install
+      - name: Build MSIX helper
+        shell: pwsh
         run: |
-          flutter pub get
-          dart run build_runner build --delete-conflicting-outputs
+          $makepri = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\makepri.exe' | Select-Object -Last 1
+          & $makepri.FullName new /pr support\build\msix\content /cf support\build\msix\priconfig.xml /mn support\build\msix\content\AppxManifest.xml /of support\build\msix\content\resources.pri /o
+          & 'C:\Program Files (x86)\Windows Kits\10\App Certification Kit\makeappx.exe' pack /o /d support\build\msix\content /nv /p app\windows\localsend_msix_helper.msix
+
+      - name: Install dependencies
+        working-directory: app
+        run: flutter pub get
+
       - name: Build Windows Release
         working-directory: app
         run: flutter build windows --release
-      - name: Package Windows ZIP
+
+      - name: Bundle VC++ DLLs & clean portable zip
+        working-directory: app
         shell: pwsh
-        run: Compress-Archive -Path app/build/windows/x64/runner/Release/* -DestinationPath LocalSendPlus-Windows-x64.zip
+        run: |
+          Copy-Item ../support/build/windows/x64/msvcp140.dll build/windows/x64/runner/Release/
+          Copy-Item ../support/build/windows/x64/vcruntime140.dll build/windows/x64/runner/Release/
+          Copy-Item ../support/build/windows/x64/vcruntime140_1.dll build/windows/x64/runner/Release/
+          Remove-Item build/windows/x64/runner/Release/localsend_msix_helper.msix -ErrorAction SilentlyContinue
+          Remove-Item build/windows/x64/runner/Release/install_msix_helper.ps1 -ErrorAction SilentlyContinue
+          Remove-Item build/windows/x64/runner/Release/localsend_app.exe.manifest -ErrorAction SilentlyContinue
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ../LocalSendPlus-Windows-x64.zip -Force
+
       - uses: actions/upload-artifact@v4
         with:
           name: LocalSendPlus-Windows-x64
           path: LocalSendPlus-Windows-x64.zip
+
+      - name: Upload Windows ZIP to v1.0.0 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload v1.0.0 LocalSendPlus-Windows-x64.zip --clobber
